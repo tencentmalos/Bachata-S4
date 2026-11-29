@@ -158,6 +158,11 @@ Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes
         .queueFamilyIndexCount = concurrent ? static_cast<u32>(concurrent_families.size()) : 0u,
         .pQueueFamilyIndices = concurrent ? concurrent_families.data() : nullptr,
     };
+    if (mem_type == MemoryType::Sparse && instance.UseSparseBackingAddresses()) {
+        // The resident backing buffers provide the shader addresses on KGSL capture.
+        buffer_ci.usage &= ~vk::BufferUsageFlagBits::eShaderDeviceAddress;
+        buffer_ci.flags |= vk::BufferCreateFlagBits::eSparseAliased;
+    }
     VmaAllocationInfo alloc_info{};
     buffer.Create(buffer_ci, mem_type, &alloc_info);
     if (cpu_addr && buffer.allocation) {

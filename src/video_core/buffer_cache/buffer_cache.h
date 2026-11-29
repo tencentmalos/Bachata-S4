@@ -219,6 +219,13 @@ private:
     /// asked for, and normally never.
     void EnsurePageTable();
 
+    struct ResidentAllocation {
+        vk::UniqueDeviceMemory memory;
+        vk::UniqueBuffer address_buffer;
+        vk::DeviceAddress address{};
+    };
+    ResidentAllocation AllocateResidentMemory(u64 size);
+    std::deque<ResidentAllocation> resident_allocations;
     void EnsureResident(const Buffer* arena, u64 first_block, u64 last_block);
 
     /// Binds one block of a probe buffer and copies a pattern through it; throws when the
@@ -293,17 +300,19 @@ private:
     struct Backing : public Interval {
         vk::DeviceMemory memory;
         u64 offset;
+        vk::DeviceAddress address; // base of the ordinary buffer bound to this memory, when used
         constexpr bool CanMergeWith(const Backing& other) const noexcept {
             return memory == other.memory && offset + (end - start) == other.offset;
         }
         constexpr Backing SubRange(u64 a, u64 b) const noexcept {
-            return {{a, b}, memory, offset + (a - start)};
+            return {{a, b}, memory, offset + (a - start), address};
         }
     };
     IntervalList<Backing> resident_ranges;
     std::function<u64(VAddr, u64)> mapped_bytes_query;
 
     u32 arena_memory_type_index{};
+    u32 arena_memory_type_bits{};
     u32 block_size{};
     u32 block_shift{};
     u32 blocks_per_arena_page{};

@@ -307,11 +307,11 @@ Instance::Instance(Frontend::Window& window, s32 physical_device_index,
                VK_VERSION_MAJOR(TargetVulkanApiVersion), VK_VERSION_MINOR(TargetVulkanApiVersion),
                VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion));
 
+    CollectToolingInfo();
     if (!CreateDevice())
         throw std::runtime_error("Vulkan logical device creation failed");
     CollectPhysicalMemoryInfo();
     CollectImageFormatInfo();
-    CollectToolingInfo();
 #ifdef __ANDROID__
     char async_mode[PROP_VALUE_MAX]{};
     __system_property_get("debug.shadps4.async_submit", async_mode);
@@ -703,6 +703,7 @@ bool Instance::CreateDevice() {
                 .shaderInt16 = features.shaderInt16,
                 .sparseBinding = features.sparseBinding,
                 .sparseResidencyBuffer = features.sparseResidencyBuffer,
+                .sparseResidencyAliased = UseSparseBackingAddresses(),
             },
         },
         vk::PhysicalDeviceVulkan11Features{
@@ -1145,7 +1146,16 @@ void Instance::CollectImageFormatInfo() {
     }
 }
 
-void Instance::CollectToolingInfo() const {
+bool Instance::UseSparseBackingAddresses() const {
+#if defined(__ANDROID__)
+    return driver_id == vk::DriverId::eMesaTurnip && features.sparseResidencyAliased &&
+           renderdoc_attached;
+#else
+    return false;
+#endif
+}
+
+void Instance::CollectToolingInfo() {
     if (driver_id == vk::DriverId::eAmdProprietary ||
         driver_id == vk::DriverId::eIntelProprietaryWindows) {
         // AMD: Causes issues with Reshade.
@@ -1160,6 +1170,7 @@ void Instance::CollectToolingInfo() const {
     }
     for (const vk::PhysicalDeviceToolProperties& tool : tools) {
         const std::string_view name = tool.name;
+        renderdoc_attached |= name == "RenderDoc";
         LOG_INFO(Render_Vulkan, "Attached debugging tool: {}", name);
     }
 }

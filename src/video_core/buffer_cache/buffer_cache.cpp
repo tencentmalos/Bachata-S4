@@ -226,13 +226,17 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     ASSERT_MSG((u64{2} << arena_page_bits) <= max_arena_size,
                "Device buffer size limit {:#x} is too small for sparse arenas", max_arena_size);
     const u64 arena_page_size = u64{1} << arena_page_bits;
-    const vk::BufferCreateInfo probe_ci = {
+    vk::BufferCreateInfo probe_ci = {
         .flags =
             vk::BufferCreateFlagBits::eSparseBinding | vk::BufferCreateFlagBits::eSparseResidency,
         .size = arena_page_size,
         .usage = ARENA_USAGE,
         .sharingMode = vk::SharingMode::eExclusive,
     };
+    if (instance.UseSparseBackingAddresses()) {
+        probe_ci.flags |= vk::BufferCreateFlagBits::eSparseAliased;
+        probe_ci.usage &= ~vk::BufferUsageFlagBits::eShaderDeviceAddress;
+    }
     const vk::DeviceBufferMemoryRequirements req_info = {
         .pCreateInfo = &probe_ci,
     };
@@ -246,6 +250,7 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
     blocks_per_arena_page_shift = arena_page_bits - block_shift;
     LOG_INFO(Render_Vulkan, "Sparse arenas: {} MiB pages, up to {} MiB, {} KiB blocks",
              arena_page_size >> 20, max_arena_size >> 20, block_size >> 10);
+    arena_memory_type_bits = reqs.memoryTypeBits;
     arena_memory_type_index =
         FindMemoryType(instance.GetMemoryProperties(), vk::MemoryPropertyFlagBits::eDeviceLocal,
                        reqs.memoryTypeBits)
@@ -304,14 +309,39 @@ BufferCache::~BufferCache() {
     // buffers are destroyed first.
     pending_binds.clear();
     arenas.clear();
-    std::unordered_set<VkDeviceMemory> memories;
-    for (const auto& backing : resident_ranges) {
-        memories.insert(static_cast<VkDeviceMemory>(backing.memory));
-    }
+    resident_allocations.clear();
+}
+
+BufferCache::ResidentAllocation BufferCache::AllocateResidentMemory(u64 size) {
     const auto device = instance.GetDevice();
-    for (const VkDeviceMemory memory : memories) {
-        device.freeMemory(memory);
+    ResidentAllocation allocation;
+    vk::MemoryAllocateInfo info{.allocationSize = size, .memoryTypeIndex = arena_memory_type_index};
+    const vk::MemoryAllocateFlagsInfo flags{.flags = vk::MemoryAllocateFlagBits::eDeviceAddress};
+    if (instance.UseSparseBackingAddresses()) {
+        // Give the same physical pages a replayable BDA without requesting a fixed VA for a
+        // sparse KGSL object. Only resident bytes need an address buffer.
+        allocation.address_buffer = Vulkan::Check<"create sparse backing address buffer">(
+            device.createBufferUnique({.size = size,
+                                       .usage = vk::BufferUsageFlagBits::eStorageBuffer |
+                                                vk::BufferUsageFlagBits::eShaderDeviceAddress |
+                                                vk::BufferUsageFlagBits::eTransferSrc}));
+        const auto reqs = device.getBufferMemoryRequirements(*allocation.address_buffer);
+        info.memoryTypeIndex =
+            FindMemoryType(instance.GetMemoryProperties(), vk::MemoryPropertyFlagBits::eDeviceLocal,
+                           reqs.memoryTypeBits & arena_memory_type_bits)
+                .value();
+        info.allocationSize = std::max<vk::DeviceSize>(size, reqs.size);
+        info.pNext = &flags;
     }
+    allocation.memory =
+        Vulkan::Check<"allocate sparse backing memory">(device.allocateMemoryUnique(info));
+    if (allocation.address_buffer) {
+        Vulkan::Check<"bind sparse backing address buffer">(
+            device.bindBufferMemory(*allocation.address_buffer, *allocation.memory, 0));
+        allocation.address = device.getBufferAddress({.buffer = *allocation.address_buffer});
+        ASSERT_MSG(allocation.address, "Sparse backing has no buffer device address");
+    }
+    return allocation;
 }
 
 void BufferCache::VerifySparseResidency() {
@@ -320,16 +350,12 @@ void BufferCache::VerifySparseResidency() {
     // game renders nothing. One block is checked through the GPU so such a driver fails here.
     constexpr u64 PatternSize = 256;
     const auto device = instance.GetDevice();
-    const auto memory = Vulkan::Check<"allocate sparse check memory">(
-        device.allocateMemoryUnique(vk::MemoryAllocateInfo{
-            .allocationSize = block_size,
-            .memoryTypeIndex = arena_memory_type_index,
-        }));
+    const auto backing = AllocateResidentMemory(block_size);
     const Buffer probe{instance, 0, block_size, MemoryType::Sparse, "Sparse residency check"};
     const vk::SparseMemoryBind bind = {
         .resourceOffset = 0,
         .size = block_size,
-        .memory = *memory,
+        .memory = *backing.memory,
     };
     const vk::SparseBufferMemoryBindInfo buffer_bind = {
         .buffer = probe.Handle(),
@@ -363,7 +389,17 @@ void BufferCache::VerifySparseResidency() {
         {block_size - PatternSize, download.offset + PatternSize, PatternSize},
     }};
     runtime.CopyBuffer(upload.buffer, &probe, writes);
-    runtime.CopyBuffer(&probe, download.buffer, reads);
+    if (backing.address_buffer) {
+        runtime.FlushBarriers();
+        const vk::MemoryBarrier visible{.srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+                                        .dstAccessMask = vk::AccessFlagBits::eTransferRead};
+        const auto cmd = scheduler.CommandBuffer();
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+                            vk::PipelineStageFlagBits::eTransfer, {}, visible, {}, {});
+        cmd.copyBuffer(*backing.address_buffer, download.buffer->Handle(), reads);
+    } else {
+        runtime.CopyBuffer(&probe, download.buffer, reads);
+    }
     runtime.FlushBarriers();
     static constexpr vk::MemoryBarrier HostRead = {
         .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
@@ -899,8 +935,10 @@ void BufferCache::EnsurePageTable() {
             for (u64 block = first; block < last; ++block) {
                 const Buffer* arena = address_space[block >> blocks_per_arena_page_shift];
                 ASSERT_MSG(arena, "Resident block {:#x} without an arena", block);
-                *(addresses++) = arena->BufferDeviceAddress() + (block << block_shift) -
-                                 arena->cpu_addr;
+                *(addresses++) =
+                    range.address
+                        ? range.address + ((range.offset + block - range.start) << block_shift)
+                        : arena->BufferDeviceAddress() + (block << block_shift) - arena->cpu_addr;
             }
             staging.Flush();
             const std::array copy{vk::BufferCopy{staging.offset, first * sizeof(vk::DeviceAddress),
@@ -926,11 +964,9 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         return;
     }
 
-    const vk::MemoryAllocateInfo alloc_info = {
-        .allocationSize = resident_blocks << block_shift,
-        .memoryTypeIndex = arena_memory_type_index,
-    };
-    const auto device_memory = Vulkan::Check(instance.GetDevice().allocateMemory(alloc_info));
+    const auto& allocation = resident_allocations.emplace_back(
+        AllocateResidentMemory(u64{resident_blocks} << block_shift));
+    const auto device_memory = *allocation.memory;
 
     // Page-table entries only when the table exists (EnsurePageTable writes the earlier ones).
     const bool page_table = bda_pagetable_buffer != nullptr;
@@ -950,6 +986,7 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         backing.start = range.start;
         backing.end = range.end;
         backing.memory = device_memory;
+        backing.address = allocation.address;
         backing.offset = memory_offset >> block_shift; // blocks, as SubRange/CanMergeWith use
         resident_ranges.Add(backing);
 
@@ -967,7 +1004,9 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
             continue;
         }
         for (u32 block = 0; block < bind.size; block += block_size) {
-            *(bda_addrs++) = arena->BufferDeviceAddress() + bind.resourceOffset + block;
+            *(bda_addrs++) = allocation.address
+                                 ? allocation.address + bind.memoryOffset + block
+                                 : arena->BufferDeviceAddress() + bind.resourceOffset + block;
         }
         const u64 copy_size = (backing.end - backing.start) * sizeof(vk::DeviceAddress);
         copies.emplace_back(offset, backing.start * sizeof(vk::DeviceAddress), copy_size);

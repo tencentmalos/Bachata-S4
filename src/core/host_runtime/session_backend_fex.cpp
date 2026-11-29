@@ -188,9 +188,15 @@ Result<std::shared_ptr<SessionRuntime>> FexSessionBackend::Prepare(
         cfg.owned_ranges = std::move(available).Value();
         if (const auto svm_top = KgslSvmTopForCapture();
             svm_top > kKgslCaptureWindow && svm_top <= GuestRuntime::ReservationEnd) {
-            ExcludeRange(cfg.owned_ranges, svm_top - kKgslCaptureWindow, svm_top);
+            // Leave the upper two windows available for fixed guest mappings.
+            // God of War uses both 0x37d9000000 and 0x3e40800000 on a device
+            // with a 256 GiB SVM ceiling. KGSL also accepts lower free SVM ranges.
+            const auto window_end =
+                svm_top > 3 * kKgslCaptureWindow ? svm_top - 2 * kKgslCaptureWindow : svm_top;
+            const auto window_begin = window_end - kKgslCaptureWindow;
+            ExcludeRange(cfg.owned_ranges, window_begin, window_end);
             LOG_INFO(Core, "RenderDoc capture: guest VA {:#x}-{:#x} left to KGSL SVM buffers",
-                     svm_top - kKgslCaptureWindow, svm_top);
+                     window_begin, window_end);
         }
 #endif
     }

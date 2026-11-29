@@ -372,6 +372,8 @@ public:
     }
 
     /// Returns the driver ID.
+    bool UseSparseBackingAddresses() const;
+
     vk::DriverId GetDriverID() const {
         return driver_id;
     }
@@ -620,7 +622,8 @@ private:
     void CollectDeviceParameters();
     void CollectPhysicalMemoryInfo();
     void CollectImageFormatInfo();
-    void CollectToolingInfo() const;
+    void CollectToolingInfo();
+    bool renderdoc_attached{};
 
     /// Gets the supported feature flags for a format.
     [[nodiscard]] vk::FormatFeatureFlags2 GetFormatFeatureFlags(vk::Format format) const;
