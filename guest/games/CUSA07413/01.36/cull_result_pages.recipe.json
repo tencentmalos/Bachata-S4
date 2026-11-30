@@ -1,0 +1,49 @@
+{
+  "schema": "shadps4.guest-functions.recipe.v1",
+  "abi": "x86_64-sysv",
+  "id": "gow4_android_cull_pages_v1",
+  "title": "CUSA07413",
+  "module": "eboot.bin",
+  "module_sha256": "19e9f05764de160ab8560b18dabc9a113e818f9e4aaaf687dd04265a62bf2c54",
+  "executable_sha256": "19e9f05764de160ab8560b18dabc9a113e818f9e4aaaf687dd04265a62bf2c54",
+  "sources": [
+    "cull_result_pages.c"
+  ],
+  "logs": [
+    {
+      "id": 1,
+      "name": "cull_result_page_aligned"
+    },
+    {
+      "id": 2,
+      "name": "cull_original_fallback"
+    }
+  ],
+  "sites": [
+    {
+      "name": "cull_result_page_0",
+      "offset": 3411437,
+      "expected": "bef8ff0300ba10000000",
+      "mode": "replace",
+      "handler": "gow4_cull_result_page",
+      "evidence": "Exact 01.36 SELF 19e9f057. The native allocator receives size 262136 in ESI and alignment 16 in EDX. At this site R14 addresses the view at RBX+0x88, with byte count at +8 and stride at +12. Preserve the logical count and native allocation lifetime. Round the backing to 262144 bytes at 4096-byte alignment so that adjacent CPU-owned objects do not share GPU-protected pages."
+    },
+    {
+      "name": "cull_result_page_1",
+      "offset": 3411709,
+      "expected": "bef8ff0300ba10000000",
+      "mode": "replace",
+      "handler": "gow4_cull_result_page",
+      "evidence": "Exact 01.36 SELF 19e9f057. The native allocator receives size 262136 in ESI and alignment 16 in EDX. At this site R14 addresses the view at RBX+0x118, with byte count at +8 and stride at +12. Preserve the logical count and native allocation lifetime. Round the backing to 262144 bytes at 4096-byte alignment so that adjacent CPU-owned objects do not share GPU-protected pages."
+    }
+  ],
+  "patches": [
+    {
+      "name": "log_arena_address",
+      "offset": 841483,
+      "expected": "49be0000a0aafa000000",
+      "replacement": "49be0000aaaa0f000000",
+      "evidence": "Exact 01.36 ELF SHA90880b52: single MOVABS R14 initializes global +0x1e5f658, passed to checked FIXED MapNamedDirectMemory(size64KiB, name dbg::GameLog) and used by memset/Boot logger header. Original 0xfaaaa00000 is beyond Odin3 39-bit user VA; 0xfaaaa0000 is below the game PRT aperture start0x1000000000 and inside production owned envelope. No mapped pointer is rewritten; the game still allocates and maps the real backing. All other registers and flags unchanged. Candidate requires clean-session runtime validation."
+    }
+  ]
+}
