@@ -26,6 +26,7 @@
 | 16 | 进场景偶发整片过曝/偏色（白、粉、绿、紫），持续整个会话 | Odin3 | 已修复：天空光 SH 的 GPU 计算读到未合并的 mip（scratch cubemap 的 mip1 先作为独立渲染目标写入，建整张 cubemap 时没拷进来，改从 guest 内存上传），CPU 再从 guest 内存读 9×1 SH 图时读到残留。新建图时合并 GPU 写过的子资源 mip（`adopt_mips`），并把偶尔写入的 ≤16 像素渲染目标在下一个 fence 前写回（`tiny_writeback`）。有效 5/5 正常，SH 各轮逐位一致 | [kh3-sky-sh-washout](../../docs/validation/android-native-host/kh3-sky-sh-washout-20261013.md) |
 | 17 | 游戏中 UE4 断言 `async submitCommandBuffers failed: 0x80d11000, 72, …`（GnmManager.cpp:373）后退出，随后 Guest-44 在 libc.prx 内 GUEST_FAULT | Odin3 | 已修复：Android 的 GNM 提交入口（`guest_graphics_hle.cpp`）一次超过 64 个命令缓冲就无日志地返回 `0x80d11000`，桌面没有这个上限；去掉上限，拒绝时写明原因。10-13 19:42 一次，证据 `build/validation/odin3-kh3-preempt-20261012/AD-fault-1942/` | 本表 |
 | 18 | 跑跳时单帧闪黑：整帧缺阳光、只剩斜边带状区域或右侧黑边，常成串出现 | Odin3 | 未解决：rwlock 快路径 + 叶子 HLE draw 组同时打开才出现（各自单开不闪），全开自动跑跳 6–12 次 / 5 min；已排除 completion fence、写跟踪选项、pool_map、管线跳过、新着色器组合、描述符越界 | [kh3-flicker-controls](../../docs/validation/android-native-host/kh3-flicker-controls-20261014.md) |
+| 19 | 一次与 A8XX LRZ 快速清除相关的崩溃（据用户 2026-12-01 说明；签名、设备、复现方法当时未记录） | 推测 Odin3 | 曾规避：Turnip `04e1d665b27`（10-09）在 A8XX 上默认关闭 LRZ 快速清除，代价是带 LRZ 深度的 pass 失去并发 binning。12-02 撤掉规避（`b9ce4a0a84d`）并修复 LRZ 选择位未初始化（`a52d6abf751`），KH3 两次冷启动约 22 分钟无故障；原崩溃签名未知，不能断定覆盖同一情形。12-03 父仓引用推进到含这两个提交的 `5d5be25add0` | [bugs/a8xx-lrz-workaround-perf](../a8xx-lrz-workaround-perf/README.md) |
 
 另有用户观察：另一台 8 Gen 3 设备可以进入游戏（未取得其驱动与 ROM，不能据此认定只与硬件代际有关）。
 
