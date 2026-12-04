@@ -126,3 +126,19 @@ kernel: kgsl: Fault id:2 and GX is ON; icoxr.rdc.arm64[8521]: ctx 14 ts 242 poli
 
 - `build/validation/gow4-pil-recheck-20261204/`：`capture-1/`（RDC + 抓帧回执）、9 次回放输出与 logcat、`scripts/`（`all.sh`、`run.sh`、从 12-02 复制的分析脚本，新增 `check_stages.py`、`fullscreen_frags.py`）、`kgsl/`（抢占故障快照与解析）、`shots/`（抓帧前后截图）、`all.log`。
 - 收尾：回放 APK 的 `files/turnip` 装回 r15（`441733ce`，`restore-r15/`），`debug.mesa.*` 清空，`debug.rdoc.turnip_replay=0`，`gpu_debug_*` 全局设置与 `debug.shadps4.renderdoc_layer` 已删除/清空，游戏会话已 Stop（进程仍在后台，回放服务仍在运行），faultcount 4。
+
+## 8. 后续：PIL 采集时默认关并发 binning（同日）
+
+按用户要求先回到原来的行为：**只要这个进程是为 PIL 采集跑的，就默认不用并发 binning**，不再去查上面那两个失败。
+
+Turnip `cf080c5b5c4`（`codex/shadps4-turnip-upstream-sync`，已推送 mesa-mirror；驱动 `62dfc1f9`，树同 `build/turnip-pil/pilserial-1/pilserial.patch`）：`tu_init_dri_options()` 在 `TU_DEBUG_START(PIL_READBACK)` 且 drirc/`forcecb` 允许并发 binning 时把 `allow_concurrent_binning` 置回 false，并打一条 `PIL: binning serially while profiling, concurrent binning is off (TU_DEBUG=pilcb keeps it on)`；新开关 `TU_DEBUG=pilcb` 走回 `5d5be25add0` 的 BV scope 路径。不加载 PIL 的进程（包括所有游戏运行）与 PIL 之外的 `forcecb` 都不受影响；`5d5be25add0` 的代码保持原样，只是在 PIL 下默认不再进入。
+
+同一帧复测三次，全部通过，faultcount 保持 4：
+
+| 运行 | 结果 |
+| --- | --- |
+| `s-stages-gmemcb`（`gmem,forcecb`） | ok，4:05；111/111 归属，模式与 bin 数和 `gmem` 完全相同，`cbDisableReason` 全部是 `globally disabled`；153/153 个 bin 有 Render，逐 bin Load 0.987、Store 0.985、Binning 0.917（对 `ut-gmem`） |
+| `s-counters-gmemcb`（`gmem,forcecb`） | ok，3:50；13 个计数器 × 1358 个 draw 全有值，**没有缺行告警**（所有 draw 都在 BR 上执行），与 `counters-gmem` 逐项比值 0.996–1.015，数量型 ≤0.07% |
+| `s-stages-gmem`（对照） | ok，4:09；111/111，stage 合计 30 344 µs（原 `stages-gmem` 30 895 µs），日志里没有 serially 这一行（`gmem` 本来就没开并发 binning） |
+
+也就是说 `forcecb` 在 PIL 回放里现在等价于 `gmem`：拿不到并发 binning 的 tile 数据，但 stages、tile、逐 draw 计数器都稳定。想测并发 binning 要显式加 `pilcb`，那条路径的两个失败仍未定位。
