@@ -502,6 +502,11 @@ public:
     static std::string DrawLogCommand(const std::vector<std::string>& args);
     static u64 RegisterDrawTiming(u64 vs, u64 fs, u32 count, u32 instances, bool indexed,
                                   bool indirect, bool software_interpolation);
+    /// Bounded per-dispatch GPU diagnostic (gpu_timing detail), keyed by the guest compute
+    /// shader hash so a RenderDoc PIL hotspot (cs_<hash>) can be measured in the running game.
+    static std::string DispatchLogCommand(const std::vector<std::string>& args);
+    /// Groups are 0 for an indirect dispatch whose counts the CPU doesn't read.
+    static u64 RegisterDispatchTiming(u64 cs, u32 x, u32 y, u32 z, bool indirect, bool ordered);
     /// pass_log only: records which buffer barrier a draw/dispatch needs, so a pass the
     /// barrier ends carries its source (buffer, previous writer, new access, shader).
     static bool PassLogActive() noexcept;

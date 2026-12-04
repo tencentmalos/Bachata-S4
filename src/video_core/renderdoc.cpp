@@ -62,11 +62,16 @@ void LoadRenderDoc() {
     // Injected layers can already be globally visible under another absolute path.
     get = reinterpret_cast<pRENDERDOC_GetAPI>(dlsym(RTLD_DEFAULT, "RENDERDOC_GetAPI"));
 #if defined(__ANDROID__)
-    constexpr const char* library = "libVkLayer_GLES_RenderDoc.so";
+    // RenderDoc for Pico renames its capture layer to libVkLayer_gfx.so; without it the
+    // capture carries no pass labels and DebugBus renderdoc_capture finds no API.
+    constexpr std::array<const char*, 2> libraries{"libVkLayer_GLES_RenderDoc.so",
+                                                   "libVkLayer_gfx.so"};
 #else
-    constexpr const char* library = "librenderdoc.so";
+    constexpr std::array<const char*, 1> libraries{"librenderdoc.so"};
 #endif
-    if (!get) {
+    for (const char* library : libraries) {
+        if (get)
+            break;
         void* mod = dlopen(library, RTLD_NOW | RTLD_NOLOAD);
         if (!mod && EmulatorSettings.IsRenderdocEnabled()) mod = dlopen(library, RTLD_NOW);
         if (mod) get = reinterpret_cast<pRENDERDOC_GetAPI>(dlsym(mod, "RENDERDOC_GetAPI"));

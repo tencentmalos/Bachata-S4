@@ -1316,6 +1316,21 @@ Id EmitContext::DefineGetBdaPointer() {
     const auto caching_pagebits{ConstU32(profile.sparse_page_shift)};
     const auto caching_pagemask{ConstU64((u64{1} << profile.sparse_page_shift) - 1)};
 
+    // The last page this invocation translated and its host address. Constants read from a
+    // raw guest pointer come one dword per call (a light list read in a loop: GoW4's hot
+    // lighting dispatches make ~100 per thread), mostly from the page of the previous read;
+    // without the cache each paid the root load, the table entry load and the fault branch.
+    // A replay A/B of the GoW4 title frame on Odin3 timed it at -33% for the two costliest
+    // dispatches. Faulting pages are not cached, so a later read retries the table.
+    const auto cached_page{DefineVar(U64, spv::StorageClass::Private, ConstU64(~u64{0}))};
+    const auto cached_base{DefineVar(U64, spv::StorageClass::Private, ConstU64(0))};
+    Name(cached_page, "bda_cached_page");
+    Name(cached_base, "bda_cached_base");
+    if (profile.supported_spirv >= 0x10400) {
+        interfaces.push_back(cached_page);
+        interfaces.push_back(cached_base);
+    }
+
     const auto func_type{TypeFunction(U64, U64)};
     const auto func{OpFunction(U64, spv::FunctionControlMask::MaskNone, func_type)};
     const auto address{OpFunctionParameter(U64)};
@@ -1333,12 +1348,23 @@ Id EmitContext::DefineGetBdaPointer() {
     OpReturnValue(u64_zero_value);
     AddLabel(lookup_label);
 
+    const auto page{ShiftU64(address, caching_pagebits, false)};
+    const auto offset_in_bda{OpBitwiseAnd(U64, address, caching_pagemask)};
+    const auto hit_label{OpLabel()};
+    const auto miss_label{OpLabel()};
+    // The condition first: OpSelectionMerge must directly precede the branch.
+    const auto hit{EqualU64(page, OpLoad(U64, cached_page))};
+    OpSelectionMerge(miss_label, spv::SelectionControlMask::MaskNone);
+    OpBranchConditional(hit, hit_label, miss_label);
+    AddLabel(hit_label);
+    OpReturnValue(AddU64(OpLoad(U64, cached_base), offset_in_bda));
+    AddLabel(miss_label);
+
     const auto fault_label{OpLabel()};
     const auto available_label{OpLabel()};
     const auto merge_label{OpLabel()};
 
     // Get page BDA
-    const auto page{ShiftU64(address, caching_pagebits, false)};
     const auto page32{NarrowU64(page)};
     const auto& bda_buffer{buffers[bda_pagetable_index]};
     const auto [bda_buffer_id, bda_pointer_type] = bda_buffer.Alias(PointerType::U64);
@@ -1379,7 +1405,8 @@ Id EmitContext::DefineGetBdaPointer() {
 
     // Value is available, compute address
     AddLabel(available_label);
-    const auto offset_in_bda{OpBitwiseAnd(U64, address, caching_pagemask)};
+    OpStore(cached_page, page);
+    OpStore(cached_base, bda);
     const auto addr{AddU64(bda, offset_in_bda)};
     OpBranch(merge_label);
 

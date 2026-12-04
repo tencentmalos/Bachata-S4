@@ -261,7 +261,97 @@ struct DrawLog {
     std::vector<DrawLogEntry> entries;
     std::unordered_map<u64, size_t> indices;
 } draw_log;
+constexpr u64 DispatchTagBit = u64{1} << 62;
+struct DispatchLogEntry {
+    u64 tag, cs;
+    u32 x, y, z;
+    bool indirect, ordered;
+    std::optional<u64> ns;
+};
+struct DispatchLog {
+    std::mutex mutex;
+    std::atomic<u32> remaining{};
+    u64 next_tag{DispatchTagBit};
+    std::vector<DispatchLogEntry> entries;
+    std::unordered_map<u64, size_t> indices;
+} dispatch_log;
 } // namespace
+
+u64 Scheduler::RegisterDispatchTiming(u64 cs, u32 x, u32 y, u32 z, bool indirect, bool ordered) {
+    if (!dispatch_log.remaining.load(std::memory_order_relaxed) ||
+        !Common::Profiler::GpuTimingDetailed())
+        return 0;
+    std::scoped_lock lock{dispatch_log.mutex};
+    const auto remaining = dispatch_log.remaining.load(std::memory_order_relaxed);
+    if (!remaining)
+        return 0;
+    const u64 tag = ++dispatch_log.next_tag;
+    dispatch_log.indices.emplace(tag, dispatch_log.entries.size());
+    dispatch_log.entries.push_back({tag, cs, x, y, z, indirect, ordered, {}});
+    dispatch_log.remaining.store(remaining - 1, std::memory_order_relaxed);
+    return tag;
+}
+
+std::string Scheduler::DispatchLogCommand(const std::vector<std::string>& args) {
+    const auto cmd = args.empty() ? std::string{"status"} : args[0];
+    std::scoped_lock lock{dispatch_log.mutex};
+    if (cmd == "start") {
+        if (!Common::Profiler::GpuTimingDetailed())
+            return "enable gpu_timing detail first\n";
+        u32 n = 2048;
+        if (args.size() > 1)
+            n = static_cast<u32>(std::clamp<unsigned long>(std::stoul(args[1]), 1, 16384));
+        dispatch_log.entries.clear();
+        dispatch_log.entries.reserve(n);
+        dispatch_log.indices.clear();
+        dispatch_log.remaining.store(n, std::memory_order_relaxed);
+        return fmt::format("dispatch_log armed for {} dispatches\n", n);
+    }
+    if (cmd == "stop") {
+        dispatch_log.remaining.store(0, std::memory_order_relaxed);
+        return "dispatch_log stopped (pending timestamp results retained)\n";
+    }
+    if (cmd != "status" && cmd != "dump" && cmd != "summary")
+        return "usage: dispatch_log start [dispatches <= 16384] | status | summary | dump | stop\n";
+    const auto timed = std::count_if(dispatch_log.entries.begin(), dispatch_log.entries.end(),
+                                     [](const auto& e) { return e.ns.has_value(); });
+    std::string out = fmt::format("dispatch_log remaining={} entries={} timed={}\n",
+                                  dispatch_log.remaining.load(std::memory_order_relaxed),
+                                  dispatch_log.entries.size(), timed);
+    if (cmd == "summary") {
+        // Per guest compute shader: the name RenderDoc replays show is cs_<hash>.
+        struct Sum { u64 count{}, total_ns{}, max_ns{}; u32 x{}, y{}, z{}; bool mixed{}; };
+        std::unordered_map<u64, Sum> sums;
+        for (const auto& e : dispatch_log.entries) {
+            if (!e.ns)
+                continue;
+            auto& sum = sums[e.cs];
+            if (sum.count && (sum.x != e.x || sum.y != e.y || sum.z != e.z))
+                sum.mixed = true;
+            sum.x = e.x, sum.y = e.y, sum.z = e.z;
+            ++sum.count;
+            sum.total_ns += *e.ns;
+            sum.max_ns = std::max(sum.max_ns, *e.ns);
+        }
+        std::vector<std::pair<u64, Sum>> sorted(sums.begin(), sums.end());
+        std::sort(sorted.begin(), sorted.end(),
+                  [](const auto& a, const auto& b) { return a.second.total_ns > b.second.total_ns; });
+        for (const auto& [cs, sum] : sorted)
+            out += fmt::format("cs_{:#018x} count={} total_us={:.1f} mean_us={:.1f} max_us={:.1f} "
+                               "groups={}\n",
+                               cs, sum.count, sum.total_ns / 1000.0,
+                               sum.total_ns / 1000.0 / double(sum.count), sum.max_ns / 1000.0,
+                               sum.mixed ? std::string{"mixed"}
+                                         : fmt::format("{}x{}x{}", sum.x, sum.y, sum.z));
+    }
+    if (cmd == "dump")
+        for (const auto& e : dispatch_log.entries)
+            out += fmt::format("dispatch {} cs_{:#018x} groups={}x{}x{} indirect={} ordered={} "
+                               "gpu_us={}\n",
+                               e.tag & ~DispatchTagBit, e.cs, e.x, e.y, e.z, e.indirect, e.ordered,
+                               e.ns ? *e.ns / 1000.0 : -1.0);
+    return out;
+}
 
 u64 Scheduler::RegisterDrawTiming(u64 vs, u64 fs, u32 count, u32 instances, bool indexed,
                                   bool indirect, bool software_interpolation) {
@@ -339,6 +429,12 @@ void Scheduler::NoteBarrierSource(const char* kind, u64 address, u64 size,
 }
 
 void RecordTaggedGpuTime(uint64_t tag, uint64_t ns) {
+    if (!(tag & DrawTagBit) && (tag & DispatchTagBit)) {
+        std::scoped_lock lock{dispatch_log.mutex};
+        if (const auto it = dispatch_log.indices.find(tag); it != dispatch_log.indices.end())
+            dispatch_log.entries[it->second].ns = ns;
+        return;
+    }
     if (tag & DrawTagBit) {
         std::scoped_lock lock{draw_log.mutex};
         if (const auto it = draw_log.indices.find(tag); it != draw_log.indices.end())

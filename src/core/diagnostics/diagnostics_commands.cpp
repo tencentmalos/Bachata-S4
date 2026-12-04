@@ -494,6 +494,13 @@ void RegisterDiagnosticsCommands(spatial::debugbus::DebugCommandRegistry& regist
                       [](const std::vector<std::string>& args) {
                           return Vulkan::Scheduler::DrawLogCommand(args);
                       });
+    registry.Register("dispatch_log",
+                      "Bounded per-dispatch GPU diagnostic keyed by guest compute shader hash "
+                      "(requires gpu_timing detail): start [dispatches] | status | summary | "
+                      "dump | stop",
+                      [](const std::vector<std::string>& args) {
+                          return Vulkan::Scheduler::DispatchLogCommand(args);
+                      });
     registry.Register("pipeline_cache",
         "Shader/pipeline compile counts and times, driver pipeline cache hits, disk preload and "
         "driver cache file: status",

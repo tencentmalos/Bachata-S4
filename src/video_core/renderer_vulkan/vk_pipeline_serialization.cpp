@@ -21,7 +21,7 @@
 
 namespace Serialization {
 /* You should increment versions below once corresponding serialization scheme is changed. */
-static constexpr u32 ShaderBinaryVersion = 43u; // Ordered workgroup loop and group-ID virtualization
+static constexpr u32 ShaderBinaryVersion = 46u; // Per-invocation BDA page translation cache
 #ifdef ARCH_X86_64
 static constexpr u32 ShaderMetaVersion = 27u; // ordered count / TG_SIZE / texture view masks
 #else

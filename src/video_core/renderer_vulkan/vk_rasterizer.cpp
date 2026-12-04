@@ -1380,7 +1380,10 @@ void Rasterizer::DispatchDirect() {
     if (needs_barrier) {
         runtime.FlushBarriers();
     }
-    GpuZoneScope gpu_zone{scheduler, GpuProfiler::Stage::Dispatch};
+    GpuZoneScope gpu_zone{scheduler, GpuProfiler::Stage::Dispatch,
+                          Scheduler::RegisterDispatchTiming(cs.pgm_hash, cs_program.dim_x,
+                                                            cs_program.dim_y, cs_program.dim_z,
+                                                            false, cs.uses_ordered_count)};
     const bool ordered_batch = cs.uses_ordered_count &&
         VideoCore::UploadDiagnostics::ordered_batch.load(std::memory_order_relaxed);
     if (cs.uses_ordered_count) {
@@ -1477,7 +1480,11 @@ void Rasterizer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
     if (needs_barrier) {
         runtime.FlushBarriers();
     }
-    GpuZoneScope gpu_zone{scheduler, GpuProfiler::Stage::Dispatch};
+    GpuZoneScope gpu_zone{scheduler, GpuProfiler::Stage::Dispatch,
+                          Scheduler::RegisterDispatchTiming(
+                              pipeline->GetStage(Shader::SwStage::Compute).pgm_hash,
+                              ordered_counts[0], ordered_counts[1], ordered_counts[2], true,
+                              ordered)};
     pipeline->BindResources(set_writes, push_data);
 
     const auto cmdbuf = scheduler.CommandBuffer();
