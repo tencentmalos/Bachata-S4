@@ -8,7 +8,7 @@
 
 | 路径 | 精确提交与来源 | 用途 |
 |---|---|---|
-| `mesa-turnip` | [afe120131cf0bc8f7d8a345a983eb24de3a2a77b](https://github.com/tencentmalos/mesa-mirror/tree/afe120131cf0bc8f7d8a345a983eb24de3a2a77b) | Android host 从此子仓构建 Turnip。分支 `codex/shadps4-turnip-pil` 在 6fc75c062 上加入 Odin3 / Adreno 830 的 RenderDoc PIL 命令、队列与阶段采样，使用 `pil_probe`、`pil_readback` 显式启用。KGSL 校准时间戳和既有规避见 [10 月发布记录](../docs/validation/android-native-host/git-publish-20261030.md)。 |
+| `mesa-turnip` | [be97103c0216cad01a5053e17ccf804ab6bb4a3a](https://github.com/tencentmalos/mesa-mirror/tree/be97103c0216cad01a5053e17ccf804ab6bb4a3a) | Android host 从此子仓构建 Turnip。跟随公共分支 `malos/main`，与 shadPS5、SteamPSP、Azahar 共用，规则见该仓 `AGENTS.md`。包含本仓此前锁定的全部提交：Odin3 / Adreno 830 与 Swan / Adreno 840 的 RenderDoc PIL 采样（`pil_readback` 显式启用，`pilnativecounters` 只用原生路由）、PIL 抢占修复、A8XX LRZ 快速清除与选择位初始化、计算状态重发和 KGSL 校准时间戳。改动先合入公共分支，再更新本仓引用 |
 | `Bachata-S4-android` | [67dbf4e5b54b0467bf8a93de3de0a557a71f9f43](https://github.com/zFitness/Bachata-S4/tree/67dbf4e5b54b0467bf8a93de3de0a557a71f9f43) | 本次选定的 Android 前端、session、输入、打包与配套历史核心 |
 | `shadps4-arm64` | [be6bc2e9c60799e071dd2fafa6216e8d80ec619c](https://github.com/zenithblue-oss/shadps4-arm64/tree/be6bc2e9c60799e071dd2fafa6216e8d80ec619c) | ARM64/FEX guest/HLE/线程回调移植参考；没有 Android Gradle 工程 |
 | `FEX` | [3f1f30a060b633980ed8e7674eb8d8997457edad](https://github.com/tencentmalos/FEX/tree/3f1f30a060b633980ed8e7674eb8d8997457edad) | 当前 Android FEX 依赖，含已有 opt-in 调试/执行探针与 FXRSTOR TOP 修复；原始上游审计基线仍为 50e6eee95 |
