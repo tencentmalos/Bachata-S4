@@ -29,7 +29,7 @@ python make_video.py all
 
 ## 内容来源
 
-KMD 源码在 Ubuntu 主机 `fangfang@10.37.108.94`（ssh 别名 `workbench-hub`）的
+KMD 源码在 Ubuntu 主机 `workbench-hub`的
 `/data00/swan_source/vendor/qcom/opensource/graphics-kernel`，单提交快照 `a0a588dca`；设备树在同目录的
 `graphics-devicetree/gpu/`。工作区里 `adreno_drawctxt.c` 有一处 +54 行的未提交补丁，引用的行号都按提交版本（HEAD）。
 Turnip 的行号按父仓引用 `c5a0d6fd990`。每条结论的文件与行号见 [文字版](kgsl-architecture.md)。

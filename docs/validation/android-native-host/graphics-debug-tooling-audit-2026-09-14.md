@@ -21,7 +21,7 @@
 
 - 主仓：`tencentmalos/Bachata-S4`，`codex/android-fex-round2`，已推送 `b382addd`。
 - 本仓 Foundation：`5388ef45313d6c32cb5f4bb5b07f1246ee381370`，owned branch `codex/shadps4-android-fex-v0`，远端一致。
-- 参考 Foundation：`2b2683ff765e8aee90e7f8eca66d2476591094f9`，远端 `codex/profiler-ring-live-use` 已确认存在；[profiler guide](https://github.com/tencentmalos/foundation/blob/2b2683ff765e8aee90e7f8eca66d2476591094f9/docs/guides/profiler-ringbuffer.md)、[GPU evidence guide](https://github.com/tencentmalos/foundation/blob/2b2683ff765e8aee90e7f8eca66d2476591094f9/docs/guides/emulator-gpu-evidence.md)。其 profiler_sdk 是已有独立子仓 `107a620a64b0ac91f49e5de37ffc6d486ec42378`，远端为原 `code.byted.org`；另机需要该来源访问能力，不应把源码转发布到 GitHub。
+- 参考 Foundation：`2b2683ff765e8aee90e7f8eca66d2476591094f9`，远端 `codex/profiler-ring-live-use` 已确认存在；[profiler guide](https://github.com/tencentmalos/foundation/blob/2b2683ff765e8aee90e7f8eca66d2476591094f9/docs/guides/profiler-ringbuffer.md)、[GPU evidence guide](https://github.com/tencentmalos/foundation/blob/2b2683ff765e8aee90e7f8eca66d2476591094f9/docs/guides/emulator-gpu-evidence.md)。其 profiler_sdk 是已有独立子仓 `107a620a64b0ac91f49e5de37ffc6d486ec42378`，远端为原 `internal Git`；另机需要该来源访问能力，不应把源码转发布到 GitHub。
 - 本机 Citron：`/Users/bytedance/workspace/emulations/switch/citron`，实际 HEAD `6a86baf4b6521ca3ee5b2f5e2a0ca6a8e6007cc0`。本次读到的关键文件无未提交变动；**远端同名 `feature/malos/botw_performance` 仍为 `2106bcd83844e05dfbb5251a902143233a7ec43b`，GitHub commit 查询对 6a86 返回 422**。不要给另机写一个不可检出的“已发布参考 pin”，也不要自动 push 整个 Citron 工作分支。当前机器可按 hash 只读迁移；异机需取得相同参考源码或以本 spec 的独立契约实施，并记录差异。
 
 ## 不应延续的推断

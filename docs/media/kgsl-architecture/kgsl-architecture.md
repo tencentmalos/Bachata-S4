@@ -18,7 +18,7 @@
 ## 源码与约定
 
 - **KMD 源码**：Swan ROM 中的 `vendor/qcom/opensource/graphics-kernel`，位于 Ubuntu 主机
-  `fangfang@10.37.108.94:/data00/swan_source/`（本机 ssh 别名 `workbench-hub`）。这是单个提交的快照
+  `workbench-hub:/data00/swan_source/`。这是单个提交的快照
   `a0a588dca`（2026-07-02，“log ctx priority, GPU busy and freq on syncpoint deadlock”），约 15 万行、235 个文件。
   工作区另有一处未提交修改：`adreno_drawctxt.c` +54 行（XR / 全局抢占风格覆盖补丁）。**下文行号都按提交版本（HEAD）**，
   该文件的行号用 `git show HEAD:adreno_drawctxt.c` 核对过。

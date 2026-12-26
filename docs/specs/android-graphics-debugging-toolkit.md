@@ -37,7 +37,7 @@ Citron 本机路径与可取得性见审核；**本机 HEAD 6a86baf4 尚未发�
 ### 2.2 Foundation 与第三方
 
 - 主仓 Foundation 继续使用 owned `codex/shadps4-android-fex-v0`，当前 `5388ef45`；参考 `codex/profiler-ring-live-use` / `2b2683ff` 已在相同 owned remote 可达。**做选择性合并/迁移并审查 CMake 与输入兼容，不盲目替换 gitlink。** 子仓提交先 push，再推进主仓 pin。
-- 新 profiler SDK 在参考 Foundation 中已经是 `third_party/profiler_sdk` 子仓，参考 `107a620a…`。保留原 `code.byted.org:spatial/profiler_sdk.git` 来源与访问边界；不要复制一份 SDK 到 shadPS4，或把私有源转发布到另一 remote。没有访问权限必须如实报告依赖未取得，不能用空实现过构建。
+- 新 profiler SDK 在参考 Foundation 中已经是 `third_party/profiler_sdk` 子仓，参考 `107a620a…`。保留原 `(internal) profiler_sdk` 来源与访问边界；不要复制一份 SDK 到 shadPS4，或把私有源转发布到另一 remote。没有访问权限必须如实报告依赖未取得，不能用空实现过构建。
 - 通用 ring/file/socket、生命周期安全的 Layer/context 管理、公共证据格式辅助下沉 Foundation；PS4 NID、PM4/GCN、ELF 身份、Session/Orbis 行为留在主仓。
 - 本仓已有 Foundation DebugBus，但没有生产 app 调试 service/完整命令 registry。`FOUNDATION_DEBUGBUS_BUILD_PROFILER` 现在 OFF。增加最小可独立链接的 profiler target；避免为 ringbuffer 顺便引入整套网络/反射/旧模块单例。
 - Android 当前强制 `TRACY_ENABLE=OFF`，原因是旧 pin 不适合 dlopen。**本轮首选新版 PROF ring/file/socket，让 litep 消费；不能直接解除此门控就声称完成。** 已有 Tracy zones 可通过门面选择性复用，保留 desktop；不得同一进程链接两份 Tracy/SDK runtime。
