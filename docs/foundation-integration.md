@@ -1,5 +1,15 @@
 # Spatial Foundation 接入记录与 V0 复用要求
 
+2026-12-26，当前开发线固定 Foundation main [855be0ab44](https://github.com/tencentmalos/foundation/commit/855be0ab44bed95214961da19b73e10d6f791a55)。原有 Oboe 回调恢复和慢帧生产线程交接已进入主干。
+拼音沿用 PS4 的长输入测试，子模块固定 [PinyinIME 4fdf20ba44](https://github.com/tencentmalos/PinyinIME/commit/4fdf20ba44766224e00f3e713f60214bd63c262f)。
+检出后运行 `git submodule update --init foundation` 和 `git -C foundation submodule update --init third_party/pinyinime`。
+不要用默认分支 HEAD 替代锁定值。
+
+独立接入测试需要 `externals/fmt`、`externals/vulkan-headers`、`externals/vma`，Android 还要 `externals/glslang` 和 `externals/oboe`。
+用 `cmake -S tests/foundation -B build/foundation-check`、`cmake --build build/foundation-check`、
+`ctest --test-dir build/foundation-check --output-on-failure` 验证桌面接入。拼音组合器使用 `tests/pinyin`。
+Android arm64 采用宿主指定的 NDK 29，`FOUNDATION_AUDIO_BUILD_TESTS=ON` 可构建音频设备测试。交叉编译通过不代表实机回调恢复已验证。
+
 2026-10-30：主仓固定 [1f8699223f065c0a1aac6662598c8167dceae819](https://github.com/tencentmalos/foundation/tree/1f8699223f065c0a1aac6662598c8167dceae819)，
 已发布到 `codex/profiler-slow-frame-owner`。相对80d25c5f，增加慢帧捕获的顺序帧线程迁移处理、
 共用 `modules/pinyin`，并保留既有音频和采集集成。嵌套 `third_party/pinyinime` 固定
